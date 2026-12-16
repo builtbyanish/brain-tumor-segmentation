@@ -1,0 +1,11 @@
+torch
+torchvision
+segmentation-models-pytorch
+albumentations
+scikit-image
+scikit-learn
+numpy
+pandas
+matplotlib
+gradio
+tqdm
