@@ -1,0 +1,3 @@
+model,mean_dice,median_dice,false_alarm_slices,tumor_free_slices
+FLAIR threshold (k=1),0.14665676796297367,0.10676372366266405,454,483
+U-Net (ResNet-34),0.8576777262153086,0.8894147827311866,11,483
