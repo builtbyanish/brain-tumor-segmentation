@@ -92,6 +92,10 @@
     heroGlassTitle: document.getElementById("heroGlassTitle"),
     heroGlassPrimary: document.getElementById("heroGlassPrimary"),
     heroGlassSub: document.getElementById("heroGlassSub"),
+    heatmapFrame: document.getElementById("heatmapFrame"),
+    heatmapReadout: document.getElementById("heatmapReadout"),
+    scaleThresholdMarker: document.getElementById("scaleThresholdMarker"),
+    scaleCenterLabel: document.getElementById("scaleCenterLabel"),
   };
 
   function setModelBadge(status, text) {
@@ -427,11 +431,24 @@
     for (let i = 0; i < TOTAL_PX; i++) {
       const gray = 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2];
       const p = probs[i];
-      const lutIdx = Math.min(255, Math.max(0, Math.round(p * 255))) * 3;
-      const alpha = Math.min(0.82, Math.max(0, (p - 0.03) / 0.30));
+      // Boost mid/low probabilities visually so uncertain margins stand out cleanly
+      const colorPos = Math.pow(p, 0.72);
+      const lutIdx = Math.min(255, Math.max(0, Math.round(colorPos * 255))) * 3;
+      const isBrain = gray > 14;
+      const alpha = isBrain
+        ? Math.min(0.86, 0.28 + 0.58 * Math.pow(p, 0.55))
+        : Math.min(0.86, Math.max(0, (p - 0.02) / 0.25));
       heatmapRgb[i * 3] = Math.round((1 - alpha) * gray + alpha * HEATMAP_LUT[lutIdx]);
       heatmapRgb[i * 3 + 1] = Math.round((1 - alpha) * gray + alpha * HEATMAP_LUT[lutIdx + 1]);
       heatmapRgb[i * 3 + 2] = Math.round((1 - alpha) * gray + alpha * HEATMAP_LUT[lutIdx + 2]);
+    }
+    // Highlight the active decision-threshold contour subtly in amber-white on the heatmap
+    for (let i = 0; i < TOTAL_PX; i++) {
+      if (isContourPixel(predMask, i)) {
+        heatmapRgb[i * 3] = Math.round(0.35 * heatmapRgb[i * 3] + 0.65 * 253);
+        heatmapRgb[i * 3 + 1] = Math.round(0.35 * heatmapRgb[i * 3 + 1] + 0.65 * 224);
+        heatmapRgb[i * 3 + 2] = Math.round(0.35 * heatmapRgb[i * 3 + 2] + 0.65 * 71);
+      }
     }
 
     const originalUrl = rgbToDataUrl(rgb);
@@ -525,6 +542,7 @@
     els.downloadActions.hidden = true;
     els.contourLegend.hidden = true;
     els.gtMetricsRow.hidden = true;
+    if (els.heatmapReadout) els.heatmapReadout.hidden = true;
 
     setViewportImage(els.imgOriginal, els.phOriginal, null);
     setViewportImage(els.imgOverlay, els.phOverlay, null);
@@ -735,9 +753,20 @@
     syncControls();
   });
 
+  function syncThresholdMarker() {
+    const t = Number(els.thresholdSlider.value);
+    if (els.scaleThresholdMarker) {
+      els.scaleThresholdMarker.style.left = `${(t * 100).toFixed(0)}%`;
+    }
+    if (els.scaleCenterLabel) {
+      els.scaleCenterLabel.textContent = `${t.toFixed(2)} cutoff`;
+    }
+  }
+
   // Live instant re-rendering when adjusting threshold or opacity
   els.thresholdSlider.addEventListener("input", () => {
     els.thresholdValue.textContent = Number(els.thresholdSlider.value).toFixed(2);
+    syncThresholdMarker();
     if (state.cached) renderFromCached();
   });
 
@@ -745,6 +774,25 @@
     els.opacityValue.textContent = Number(els.opacitySlider.value).toFixed(2);
     if (state.cached) renderFromCached();
   });
+
+  if (els.heatmapFrame && els.heatmapReadout) {
+    els.heatmapFrame.addEventListener("mousemove", (e) => {
+      if (!state.cached) return;
+      const rect = els.imgHeatmap.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const x = Math.min(SIZE - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * SIZE)));
+      const y = Math.min(SIZE - 1, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * SIZE)));
+      const p = state.cached.probs[y * SIZE + x];
+      const tag = p >= 0.25 && p <= 0.75 ? " · Unsure" : p > Number(els.thresholdSlider.value) ? " · Tumor" : "";
+      els.heatmapReadout.textContent = `p = ${p.toFixed(2)}${tag}`;
+      els.heatmapReadout.hidden = false;
+    });
+    els.heatmapFrame.addEventListener("mouseleave", () => {
+      els.heatmapReadout.hidden = true;
+    });
+  }
+
+  syncThresholdMarker();
 
   els.analyzeBtn.addEventListener("click", runAnalysis);
 

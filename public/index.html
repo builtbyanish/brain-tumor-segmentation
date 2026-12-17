@@ -201,16 +201,22 @@
         </figure>
 
         <figure class="viewer-card">
-          <div class="viewer-frame">
+          <div class="viewer-frame heatmap-frame" id="heatmapFrame">
             <img id="imgHeatmap" alt="Model probability uncertainty heatmap" hidden />
             <div id="phHeatmap" class="viewer-placeholder">Probability heatmap</div>
+            <div id="heatmapReadout" class="heatmap-readout" hidden>p = 0.00</div>
           </div>
-          <figcaption>Probability Heat Map</figcaption>
+          <figcaption class="caption-row">
+            <span>Probability Heat Map</span>
+            <span id="heatmapHint" class="mini-legend">Hover to inspect p</span>
+          </figcaption>
           <div class="heatmap-scale" aria-label="Probability scale from 0 to 1">
-            <div class="scale-bar"></div>
+            <div class="scale-bar">
+              <div id="scaleThresholdMarker" class="scale-marker" style="left: 50%;" title="Decision threshold"></div>
+            </div>
             <div class="scale-labels">
               <span>0.00</span>
-              <span>0.50 unsure</span>
+              <span id="scaleCenterLabel">0.50 unsure</span>
               <span>1.00</span>
             </div>
           </div>
