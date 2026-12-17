@@ -161,10 +161,56 @@
     }
   }
 
-  function loadSourceToRgb(source) {
+  function rgbaToSizedRgb(rgba, srcWidth, srcHeight, nearest = false) {
+    const srcCanvas = document.createElement("canvas");
+    srcCanvas.width = srcWidth;
+    srcCanvas.height = srcHeight;
+    const srcCtx = srcCanvas.getContext("2d");
+    const srcData = new ImageData(new Uint8ClampedArray(rgba), srcWidth, srcHeight);
+    srcCtx.putImageData(srcData, 0, 0);
+
+    const dstCanvas = document.createElement("canvas");
+    dstCanvas.width = SIZE;
+    dstCanvas.height = SIZE;
+    const dstCtx = dstCanvas.getContext("2d", { willReadFrequently: true });
+    dstCtx.imageSmoothingEnabled = !nearest;
+    dstCtx.drawImage(srcCanvas, 0, 0, SIZE, SIZE);
+
+    const sizedRgba = dstCtx.getImageData(0, 0, SIZE, SIZE).data;
+    const rgb = new Uint8ClampedArray(TOTAL_PX * 3);
+    for (let i = 0, j = 0; i < TOTAL_PX; i++, j += 4) {
+      rgb[i * 3] = sizedRgba[j];
+      rgb[i * 3 + 1] = sizedRgba[j + 1];
+      rgb[i * 3 + 2] = sizedRgba[j + 2];
+    }
+    return rgb;
+  }
+
+  function isTiffHeader(bytes, name = "") {
+    if (/\.tiff?$/i.test(name)) return true;
+    if (bytes.length < 4) return false;
+    return (
+      (bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+      (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a)
+    );
+  }
+
+  async function decodeTiffBuffer(buf, nearest = false) {
+    if (typeof UTIF === "undefined") {
+      throw new Error("TIFF decoder failed to load.");
+    }
+    const ifds = UTIF.decode(buf);
+    if (!ifds || ifds.length === 0) {
+      throw new Error("Could not decode TIFF image.");
+    }
+    UTIF.decodeImage(buf, ifds[0]);
+    const rgba = UTIF.toRGBA8(ifds[0]);
+    return rgbaToSizedRgb(rgba, ifds[0].width, ifds[0].height, nearest);
+  }
+
+  function decodeStandardImage(source, nearest = false) {
     return new Promise((resolve, reject) => {
       const img = new Image();
-      img.crossOrigin = "anonymous";
       let objectUrl = null;
       img.onload = () => {
         try {
@@ -172,6 +218,7 @@
           canvas.width = SIZE;
           canvas.height = SIZE;
           const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          ctx.imageSmoothingEnabled = !nearest;
           ctx.drawImage(img, 0, 0, SIZE, SIZE);
           const rgba = ctx.getImageData(0, 0, SIZE, SIZE).data;
           const rgb = new Uint8ClampedArray(TOTAL_PX * 3);
@@ -189,19 +236,54 @@
       };
       img.onerror = () => {
         if (objectUrl) URL.revokeObjectURL(objectUrl);
-        reject(new Error("Could not decode image file."));
+        reject(new Error("Could not decode image file. Use PNG, JPG, WEBP, or TIFF."));
       };
       if (source instanceof File) {
         objectUrl = URL.createObjectURL(source);
         img.src = objectUrl;
       } else {
+        img.crossOrigin = "anonymous";
         img.src = source;
       }
     });
   }
 
+  async function loadSourceToRgb(source, nearest = false) {
+    if (source instanceof File) {
+      const buf = await source.arrayBuffer();
+      const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+      if (isTiffHeader(head, source.name)) {
+        return decodeTiffBuffer(buf, nearest);
+      }
+      try {
+        return await decodeStandardImage(source, nearest);
+      } catch {
+        if (typeof createImageBitmap === "function") {
+          const bmp = await createImageBitmap(source);
+          const canvas = document.createElement("canvas");
+          canvas.width = SIZE;
+          canvas.height = SIZE;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          ctx.imageSmoothingEnabled = !nearest;
+          ctx.drawImage(bmp, 0, 0, SIZE, SIZE);
+          bmp.close();
+          const rgba = ctx.getImageData(0, 0, SIZE, SIZE).data;
+          const rgb = new Uint8ClampedArray(TOTAL_PX * 3);
+          for (let i = 0, j = 0; i < TOTAL_PX; i++, j += 4) {
+            rgb[i * 3] = rgba[j];
+            rgb[i * 3 + 1] = rgba[j + 1];
+            rgb[i * 3 + 2] = rgba[j + 2];
+          }
+          return rgb;
+        }
+        throw new Error("Could not decode image file. Use PNG, JPG, WEBP, or TIFF.");
+      }
+    }
+    return decodeStandardImage(source, nearest);
+  }
+
   async function decodeTrueMask(file) {
-    const rgb = await loadSourceToRgb(file);
+    const rgb = await loadSourceToRgb(file, true);
     let maxVal = 0;
     const gray = new Uint8Array(TOTAL_PX);
     for (let i = 0; i < TOTAL_PX; i++) {

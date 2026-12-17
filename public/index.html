@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
+  <script src="/vendor/utif.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 </head>
 <body>
@@ -108,7 +109,7 @@
         </div>
 
         <label id="sliceDropzone" class="dropzone" for="sliceInput">
-          <input id="sliceInput" type="file" accept=".png,.jpg,.jpeg,.bmp,.webp,image/*" hidden />
+          <input id="sliceInput" type="file" accept=".png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,image/*" hidden />
           <div class="dropzone-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -117,7 +118,7 @@
             </svg>
           </div>
           <div id="sliceDropLabel" class="dropzone-title">Upload MRI slice</div>
-          <div class="dropzone-hint">PNG, JPG, or WEBP &middot; Resized to 256&times;256</div>
+          <div class="dropzone-hint">PNG, JPG, TIFF, or WEBP &middot; Resized to 256&times;256</div>
         </label>
 
         <div id="samplesBlock" class="field-group" hidden>
@@ -131,7 +132,7 @@
             <button id="clearMaskBtn" type="button" class="btn-link" hidden>Remove</button>
           </div>
           <label id="maskDropzone" class="mask-upload" for="maskInput">
-            <input id="maskInput" type="file" accept=".png,.jpg,.jpeg,.bmp,.webp,image/*" hidden />
+            <input id="maskInput" type="file" accept=".png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,image/*" hidden />
             <span id="maskLabel" class="mask-upload-text">Upload ground-truth mask to compute Dice &amp; IoU</span>
           </label>
         </div>
