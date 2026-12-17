@@ -1,7 +1,9 @@
 (() => {
   const SIZE = 256;
   const TOTAL_PX = SIZE * SIZE;
-  const MODEL_URL = "/model/unet_int8.onnx";
+  const MODEL_GZ_URL = "/model/unet_int8.onnx.gz";
+  const MODEL_CACHE_NAME = "neuroseg-model-v1";
+  const MODEL_CACHE_KEY = "/model/unet_int8.onnx.raw";
 
   const HEATMAP_ANCHORS = [
     [0.0, 30, 64, 175],
@@ -106,6 +108,78 @@
         : text;
   }
 
+  async function fetchModelBytes() {
+    // 1. Fast path: load already-decompressed weights from browser Cache API
+    if ("caches" in window) {
+      try {
+        const cache = await caches.open(MODEL_CACHE_NAME);
+        const hit = await cache.match(MODEL_CACHE_KEY);
+        if (hit) {
+          setModelBadge("loading", "Initializing cached AI model...");
+          return new Uint8Array(await hit.arrayBuffer());
+        }
+      } catch {
+        // Ignore storage errors (e.g. private mode)
+      }
+    }
+
+    // 2. Network path: stream gzipped model (~15.6 MB) with live % progress
+    setModelBadge("loading", "Downloading AI model (0%)...");
+    const resp = await fetch(MODEL_GZ_URL);
+    if (!resp.ok) {
+      throw new Error(`Model download failed (${resp.status}).`);
+    }
+
+    const totalBytes = Number(resp.headers.get("Content-Length")) || 16360000;
+    let loadedBytes = 0;
+
+    let gzBlob;
+    if (resp.body && typeof resp.body.getReader === "function") {
+      const reader = resp.body.getReader();
+      const chunks = [];
+      let lastPct = -1;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        loadedBytes += value.byteLength;
+        const pct = Math.min(99, Math.round((loadedBytes / totalBytes) * 100));
+        if (pct !== lastPct) {
+          lastPct = pct;
+          setModelBadge("loading", `Downloading AI model (${pct}%)...`);
+        }
+      }
+      gzBlob = new Blob(chunks);
+    } else {
+      gzBlob = await resp.blob();
+    }
+
+    setModelBadge("loading", "Preparing AI model...");
+    let rawBuf;
+    if (typeof DecompressionStream !== "undefined") {
+      const ds = new DecompressionStream("gzip");
+      const decompressedStream = gzBlob.stream().pipeThrough(ds);
+      rawBuf = await new Response(decompressedStream).arrayBuffer();
+    } else {
+      rawBuf = await gzBlob.arrayBuffer();
+    }
+
+    // Save decompressed bytes to Cache API for instant repeat loads
+    if ("caches" in window) {
+      caches
+        .open(MODEL_CACHE_NAME)
+        .then((cache) =>
+          cache.put(
+            MODEL_CACHE_KEY,
+            new Response(rawBuf, { headers: { "Content-Type": "application/octet-stream" } })
+          )
+        )
+        .catch(() => {});
+    }
+
+    return new Uint8Array(rawBuf);
+  }
+
   async function ensureSession() {
     if (state.session) return state.session;
     if (!state.sessionPromise) {
@@ -115,8 +189,9 @@
         }
         ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
         ort.env.wasm.numThreads = 1;
-        setModelBadge("loading", "Loading AI model (23 MB)...");
-        const sess = await ort.InferenceSession.create(MODEL_URL, {
+        const modelBytes = await fetchModelBytes();
+        setModelBadge("loading", "Starting inference engine...");
+        const sess = await ort.InferenceSession.create(modelBytes, {
           executionProviders: ["wasm"],
         });
         state.session = sess;

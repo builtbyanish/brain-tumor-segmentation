@@ -10,7 +10,7 @@ A minimalist, hospital-themed web application for **2D axial brain MRI tumor seg
 
 ## Overview
 
-This project segments low-grade glioma (LGG) tumors from `256×256` axial brain MRI slices (TCGA-LGG cohort). Instead of requiring a heavy GPU/PyTorch backend to stay online, the trained PyTorch checkpoint (`models/best_unet.pt`, 24.4M parameters) is exported and dynamically quantized to INT8 ONNX (`public/model/unet_int8.onnx`, 23.4 MB) so inference runs 100% client-side in WebAssembly—making the site fast, serverless, and live anytime on Vercel.
+This project segments low-grade glioma (LGG) tumors from `256×256` axial brain MRI slices (TCGA-LGG cohort). Instead of requiring a heavy GPU/PyTorch backend to stay online, the trained PyTorch checkpoint (`models/best_unet.pt`, 24.4M parameters) is exported, quantized to INT8 ONNX, and gzip-compressed (`public/model/unet_int8.onnx.gz`, 15.6 MB) so inference runs 100% client-side in WebAssembly with local browser caching—making the site fast, serverless, and live anytime on Vercel.
 
 ---
 
@@ -49,7 +49,7 @@ brain-tumor-seg/
 │   ├── index.html
 │   ├── styles.css
 │   ├── app.js                  # Client-side ONNX Runtime Web inference & canvas visualizations
-│   ├── model/unet_int8.onnx    # Quantized ResNet-34 U-Net (23.4 MB)
+│   ├── model/unet_int8.onnx.gz # Gzipped quantized ResNet-34 U-Net (15.6 MB)
 │   ├── data/benchmark.json     # Held-out metrics & per-patient Dice scores
 │   └── samples/                # Sample unseen MRI slices for instant demo
 ├── results/                    # Training logs, aggregate metrics, per-patient CSVs, worst_cases.png
