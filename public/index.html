@@ -6,7 +6,7 @@
   <title>NeuroSeg — Brain Tumor MRI Segmentation</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 </head>
@@ -15,23 +15,92 @@
     <header class="topbar">
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3v18M3 12h18" />
           </svg>
         </div>
         <div>
-          <h1>Brain Tumor Segmentation</h1>
-          <p class="subtitle">ResNet-34 U-Net &middot; Axial MRI Slice Analysis</p>
+          <span class="brand-name">NeuroSeg</span>
+          <span class="brand-sub">ResNet-34 U-Net &middot; Axial MRI</span>
         </div>
       </div>
+
       <div class="header-badges">
-        <span id="modelReadyBadge" class="badge badge-loading"><span class="dot"></span>Loading AI model...</span>
+        <span id="modelReadyBadge" class="badge badge-disclaimer"><span class="dot"></span>Loading AI model...</span>
         <span class="badge badge-disclaimer">Research demo, not for medical use.</span>
       </div>
     </header>
 
-    <main class="workspace">
-      <!-- Left Column: Input & Controls -->
+    <!-- Top Bento Row: Vitalis-inspired 3D Brain Showcase + Input Scan -->
+    <section class="hero-grid" aria-label="Overview and Scan Controls">
+      <!-- Left: 3D Anatomical Brain Bento Card -->
+      <div class="card hero-brain-card">
+        <div class="hero-top">
+          <div class="hero-title-group">
+            <h1 class="hero-title">Overview</h1>
+            <p class="hero-subtitle">Brain Tumor MRI</p>
+          </div>
+
+          <!-- Circular Mean Dice Ring -->
+          <div class="ring-stat" title="Held-out mean Dice on 22 unseen patients">
+            <svg class="ring-svg" viewBox="0 0 64 64" aria-hidden="true">
+              <circle class="ring-track" cx="32" cy="32" r="26" />
+              <circle class="ring-fill" cx="32" cy="32" r="26" stroke-dasharray="163.36" stroke-dashoffset="23.2" />
+            </svg>
+            <div class="ring-inner">
+              <span id="heroRingScore" class="ring-value">0.858</span>
+              <span class="ring-label">Dice</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="brain-stage">
+          <!-- Subtle vertical axial ruler ticks like clinical scan UI -->
+          <div class="axial-ruler" aria-hidden="true">
+            <span>256</span>
+            <span class="tick-long"></span>
+            <span>192</span>
+            <span class="tick-short"></span>
+            <span>128</span>
+            <span class="tick-long"></span>
+            <span>64</span>
+            <span class="tick-short"></span>
+            <span>0 px</span>
+          </div>
+
+          <img
+            src="/assets/brain-3d.png"
+            alt="3D anatomical brain visualization with cerebral vasculature"
+            class="brain-3d-img"
+          />
+
+          <!-- Floating Top-Left Pill Callout -->
+          <div id="heroScanPill" class="float-pill">
+            <span class="pill-dot"></span>
+            <span id="heroScanPillText">Brain MRI &middot; 256&times;256</span>
+          </div>
+
+          <!-- Floating Bottom-Left Mini Telemetry Card -->
+          <div class="float-mini-card">
+            <div class="mini-card-head">
+              <span class="mini-card-label">False-alarm</span>
+              <span id="heroMiniVal" class="mini-card-val">2.3%</span>
+            </div>
+            <svg class="sparkline" viewBox="0 0 110 28" fill="none" aria-hidden="true">
+              <path d="M2 22 C18 22, 24 12, 38 15 C52 18, 60 8, 76 11 C90 14, 98 6, 108 7" stroke="#2563EB" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </div>
+
+          <!-- Floating Frosted Dark Telemetry Card -->
+          <div class="float-glass-card">
+            <div id="heroGlassTitle" class="glass-eyebrow">22 Unseen Patients</div>
+            <div id="heroGlassPrimary" class="glass-primary">Mean Dice 0.858</div>
+            <div id="heroGlassSub" class="glass-sub">Upload or select a slice &rarr;</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Input Scan & Controls Bento Card -->
       <section class="card panel-input" aria-label="Scan Input">
         <div class="card-head">
           <span class="eyebrow">Input Scan</span>
@@ -41,7 +110,7 @@
         <label id="sliceDropzone" class="dropzone" for="sliceInput">
           <input id="sliceInput" type="file" accept=".png,.jpg,.jpeg,.bmp,.webp,image/*" hidden />
           <div class="dropzone-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="17 8 12 3 7 8" />
               <line x1="12" y1="3" x2="12" y2="15" />
@@ -67,8 +136,6 @@
           </label>
         </div>
 
-        <div class="divider"></div>
-
         <div class="sliders">
           <div class="slider-row">
             <div class="slider-head">
@@ -91,100 +158,100 @@
           Run segmentation
         </button>
       </section>
+    </section>
 
-      <!-- Right Column: Clinical Visuals & Metrics -->
-      <section class="card panel-results" aria-label="Segmentation Results">
-        <div class="card-head">
-          <div class="result-status-group">
-            <span class="eyebrow">Analysis</span>
-            <span id="statusChip" class="status-chip status-idle">Awaiting scan</span>
+    <!-- Main Results Bento Card -->
+    <section class="card panel-results" aria-label="Segmentation Results">
+      <div class="card-head">
+        <div class="result-status-group">
+          <span class="eyebrow">Segmentation Analysis</span>
+          <span id="statusChip" class="status-chip status-idle">Awaiting scan</span>
+        </div>
+        <div id="downloadActions" class="download-actions" hidden>
+          <a id="downloadOverlay" class="btn-ghost" download="tumor_overlay.png">Download overlay</a>
+          <a id="downloadHeatmap" class="btn-ghost" download="probability_heatmap.png">Download heatmap</a>
+        </div>
+      </div>
+
+      <div id="errorBanner" class="error-banner" hidden></div>
+
+      <!-- 3-Panel Visual Inspection -->
+      <div class="viewer-grid">
+        <figure class="viewer-card">
+          <div class="viewer-frame">
+            <img id="imgOriginal" alt="Original MRI slice" hidden />
+            <div id="phOriginal" class="viewer-placeholder">Original slice</div>
           </div>
-          <div id="downloadActions" class="download-actions" hidden>
-            <a id="downloadOverlay" class="btn-ghost" download="tumor_overlay.png">Download overlay</a>
-            <a id="downloadHeatmap" class="btn-ghost" download="probability_heatmap.png">Download heatmap</a>
+          <figcaption>Original Slice</figcaption>
+        </figure>
+
+        <figure class="viewer-card">
+          <div class="viewer-frame">
+            <img id="imgOverlay" alt="Predicted tumor overlay on MRI slice" hidden />
+            <div id="phOverlay" class="viewer-placeholder">Tumor overlay</div>
           </div>
+          <figcaption class="caption-row">
+            <span>Tumor Overlay</span>
+            <span id="contourLegend" class="mini-legend" hidden>
+              <span class="swatch swatch-pred"></span>Pred
+              <span class="swatch swatch-gt"></span>True
+            </span>
+          </figcaption>
+        </figure>
+
+        <figure class="viewer-card">
+          <div class="viewer-frame">
+            <img id="imgHeatmap" alt="Model probability uncertainty heatmap" hidden />
+            <div id="phHeatmap" class="viewer-placeholder">Probability heatmap</div>
+          </div>
+          <figcaption>Probability Heat Map</figcaption>
+          <div class="heatmap-scale" aria-label="Probability scale from 0 to 1">
+            <div class="scale-bar"></div>
+            <div class="scale-labels">
+              <span>0.00</span>
+              <span>0.50 unsure</span>
+              <span>1.00</span>
+            </div>
+          </div>
+        </figure>
+      </div>
+
+      <!-- Core Metrics Grid -->
+      <div class="metrics-grid">
+        <div class="metric-tile">
+          <div class="metric-label">Tumor area</div>
+          <div id="metricAreaPx" class="metric-value muted">&mdash;</div>
+          <div id="metricAreaPct" class="metric-sub">Upload a slice to measure</div>
         </div>
 
-        <div id="errorBanner" class="error-banner" hidden></div>
-
-        <!-- 3-Panel Visual Inspection -->
-        <div class="viewer-grid">
-          <figure class="viewer-card">
-            <div class="viewer-frame">
-              <img id="imgOriginal" alt="Original MRI slice" hidden />
-              <div id="phOriginal" class="viewer-placeholder">Original slice</div>
-            </div>
-            <figcaption>Original Slice</figcaption>
-          </figure>
-
-          <figure class="viewer-card">
-            <div class="viewer-frame">
-              <img id="imgOverlay" alt="Predicted tumor overlay on MRI slice" hidden />
-              <div id="phOverlay" class="viewer-placeholder">Tumor overlay</div>
-            </div>
-            <figcaption class="caption-row">
-              <span>Tumor Overlay</span>
-              <span id="contourLegend" class="mini-legend" hidden>
-                <span class="swatch swatch-pred"></span>Pred
-                <span class="swatch swatch-gt"></span>True
-              </span>
-            </figcaption>
-          </figure>
-
-          <figure class="viewer-card">
-            <div class="viewer-frame">
-              <img id="imgHeatmap" alt="Model probability uncertainty heatmap" hidden />
-              <div id="phHeatmap" class="viewer-placeholder">Probability heatmap</div>
-            </div>
-            <figcaption>Probability Heat Map</figcaption>
-            <div class="heatmap-scale" aria-label="Probability scale from 0 to 1">
-              <div class="scale-bar"></div>
-              <div class="scale-labels">
-                <span>0.00</span>
-                <span>0.50 unsure</span>
-                <span>1.00</span>
-              </div>
-            </div>
-          </figure>
+        <div class="metric-tile">
+          <div class="metric-label">Model confidence</div>
+          <div id="metricConfidence" class="metric-value muted">&mdash;</div>
+          <div id="metricConfidenceSub" class="metric-sub">Avg. probability inside tumor</div>
         </div>
 
-        <!-- Core Metrics Grid -->
-        <div class="metrics-grid">
-          <div class="metric-tile">
-            <div class="metric-label">Tumor area</div>
-            <div id="metricAreaPx" class="metric-value muted">&mdash;</div>
-            <div id="metricAreaPct" class="metric-sub">Upload a slice to measure</div>
-          </div>
+        <div class="metric-tile">
+          <div class="metric-label">Uncertain boundary</div>
+          <div id="metricUncertain" class="metric-value muted">&mdash;</div>
+          <div id="metricUncertainSub" class="metric-sub">Pixels with prob. 0.25&ndash;0.75</div>
+        </div>
+      </div>
 
-          <div class="metric-tile">
-            <div class="metric-label">Model confidence</div>
-            <div id="metricConfidence" class="metric-value muted">&mdash;</div>
-            <div id="metricConfidenceSub" class="metric-sub">Avg. probability inside tumor</div>
-          </div>
-
-          <div class="metric-tile">
-            <div class="metric-label">Uncertain boundary</div>
-            <div id="metricUncertain" class="metric-value muted">&mdash;</div>
-            <div id="metricUncertainSub" class="metric-sub">Pixels with prob. 0.25&ndash;0.75</div>
-          </div>
+      <!-- Conditional Dice & IoU Row (Only shown when true mask is uploaded) -->
+      <div id="gtMetricsRow" class="gt-metrics-grid" hidden>
+        <div class="metric-tile metric-tile-accent">
+          <div class="metric-label">Dice score</div>
+          <div id="metricDice" class="metric-value">&mdash;</div>
+          <div id="metricDiceSub" class="metric-sub">Overlap vs. uploaded true mask</div>
         </div>
 
-        <!-- Conditional Dice & IoU Row (Only shown when true mask is uploaded) -->
-        <div id="gtMetricsRow" class="gt-metrics-grid" hidden>
-          <div class="metric-tile metric-tile-accent">
-            <div class="metric-label">Dice score</div>
-            <div id="metricDice" class="metric-value">&mdash;</div>
-            <div id="metricDiceSub" class="metric-sub">Overlap vs. uploaded true mask</div>
-          </div>
-
-          <div class="metric-tile metric-tile-accent">
-            <div class="metric-label">IoU (Jaccard)</div>
-            <div id="metricIoU" class="metric-value">&mdash;</div>
-            <div id="metricIoUSub" class="metric-sub">Intersection over union</div>
-          </div>
+        <div class="metric-tile metric-tile-accent">
+          <div class="metric-label">IoU (Jaccard)</div>
+          <div id="metricIoU" class="metric-value">&mdash;</div>
+          <div id="metricIoUSub" class="metric-sub">Intersection over union</div>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
 
     <!-- Held-out Validation Benchmark Section -->
     <section class="card benchmark-card" aria-label="Model Test Results">

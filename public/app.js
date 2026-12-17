@@ -87,6 +87,11 @@
     togglePatientsBtn: document.getElementById("togglePatientsBtn"),
     patientDrawer: document.getElementById("patientDrawer"),
     patientTable: document.getElementById("patientTable"),
+    heroScanPill: document.getElementById("heroScanPill"),
+    heroScanPillText: document.getElementById("heroScanPillText"),
+    heroGlassTitle: document.getElementById("heroGlassTitle"),
+    heroGlassPrimary: document.getElementById("heroGlassPrimary"),
+    heroGlassSub: document.getElementById("heroGlassSub"),
   };
 
   function setModelBadge(status, text) {
@@ -355,9 +360,17 @@
     if (areaPx > 0) {
       els.statusChip.className = "status-chip status-detected";
       els.statusChip.textContent = "Tumor detected";
+      if (els.heroScanPill) {
+        els.heroScanPill.className = "float-pill detected";
+        els.heroScanPillText.textContent = "Tumor detected";
+      }
     } else {
       els.statusChip.className = "status-chip status-clear";
       els.statusChip.textContent = "No tumor detected";
+      if (els.heroScanPill) {
+        els.heroScanPill.className = "float-pill clear";
+        els.heroScanPillText.textContent = "No tumor detected";
+      }
     }
 
     setViewportImage(els.imgOriginal, els.phOriginal, originalUrl);
@@ -379,10 +392,20 @@
       els.metricConfidence.classList.remove("muted");
       els.metricConfidence.textContent = `${(meanConf * 100).toFixed(1)}%`;
       els.metricConfidenceSub.textContent = `Mean prob. inside tumor (max ${(maxProb * 100).toFixed(1)}%)`;
+      if (els.heroGlassTitle) {
+        els.heroGlassTitle.textContent = "Active Slice";
+        els.heroGlassPrimary.textContent = `${areaPx.toLocaleString()} px (${areaPct.toFixed(2)}%)`;
+        els.heroGlassSub.textContent = `${(meanConf * 100).toFixed(1)}% avg. confidence`;
+      }
     } else {
       els.metricConfidence.textContent = "N/A";
       els.metricConfidence.classList.add("muted");
       els.metricConfidenceSub.textContent = `No predicted tumor (max prob. ${(maxProb * 100).toFixed(1)}%)`;
+      if (els.heroGlassTitle) {
+        els.heroGlassTitle.textContent = "Active Slice";
+        els.heroGlassPrimary.textContent = "0 px (0.00%)";
+        els.heroGlassSub.textContent = `Max prob. ${(maxProb * 100).toFixed(1)}%`;
+      }
     }
 
     els.metricUncertain.classList.remove("muted");
@@ -435,6 +458,13 @@
 
     els.metricUncertain.textContent = "—";
     els.metricUncertain.classList.add("muted");
+    if (els.heroScanPill) {
+      els.heroScanPill.className = "float-pill";
+      els.heroScanPillText.textContent = "Brain MRI · 256×256";
+      els.heroGlassTitle.textContent = "22 Unseen Patients";
+      els.heroGlassPrimary.textContent = "Mean Dice 0.858";
+      els.heroGlassSub.textContent = "Upload or select a slice →";
+    }
   }
 
   async function runAnalysis() {
