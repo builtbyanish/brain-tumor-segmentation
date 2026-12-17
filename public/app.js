@@ -1,0 +1,648 @@
+(() => {
+  const SIZE = 256;
+  const TOTAL_PX = SIZE * SIZE;
+  const MODEL_URL = "/model/unet_int8.onnx";
+
+  const HEATMAP_ANCHORS = [
+    [0.0, 30, 64, 175],
+    [0.25, 14, 116, 144],
+    [0.5, 245, 158, 11],
+    [0.75, 234, 88, 12],
+    [1.0, 185, 28, 28],
+  ];
+
+  function buildHeatmapLut() {
+    const lut = new Uint8Array(256 * 3);
+    for (let i = 0; i < 256; i++) {
+      const p = i / 255;
+      let seg = 0;
+      while (seg < HEATMAP_ANCHORS.length - 2 && p > HEATMAP_ANCHORS[seg + 1][0]) {
+        seg++;
+      }
+      const a0 = HEATMAP_ANCHORS[seg];
+      const a1 = HEATMAP_ANCHORS[seg + 1];
+      const t = (p - a0[0]) / Math.max(1e-6, a1[0] - a0[0]);
+      lut[i * 3] = Math.round(a0[1] + t * (a1[1] - a0[1]));
+      lut[i * 3 + 1] = Math.round(a0[2] + t * (a1[2] - a0[2]));
+      lut[i * 3 + 2] = Math.round(a0[3] + t * (a1[3] - a0[3]));
+    }
+    return lut;
+  }
+
+  const HEATMAP_LUT = buildHeatmapLut();
+
+  const state = {
+    session: null,
+    sessionPromise: null,
+    sliceFile: null,
+    sampleUrl: null,
+    sampleName: null,
+    maskFile: null,
+    isRunning: false,
+    cached: null, // { rgb: Uint8ClampedArray, probs: Float32Array, trueMask: Uint8Array | null }
+  };
+
+  const els = {
+    modelReadyBadge: document.getElementById("modelReadyBadge"),
+    sliceInput: document.getElementById("sliceInput"),
+    sliceDropzone: document.getElementById("sliceDropzone"),
+    sliceDropLabel: document.getElementById("sliceDropLabel"),
+    samplesBlock: document.getElementById("samplesBlock"),
+    sampleList: document.getElementById("sampleList"),
+    maskInput: document.getElementById("maskInput"),
+    maskLabel: document.getElementById("maskLabel"),
+    clearMaskBtn: document.getElementById("clearMaskBtn"),
+    clearAllBtn: document.getElementById("clearAllBtn"),
+    thresholdSlider: document.getElementById("thresholdSlider"),
+    thresholdValue: document.getElementById("thresholdValue"),
+    opacitySlider: document.getElementById("opacitySlider"),
+    opacityValue: document.getElementById("opacityValue"),
+    analyzeBtn: document.getElementById("analyzeBtn"),
+    statusChip: document.getElementById("statusChip"),
+    errorBanner: document.getElementById("errorBanner"),
+    downloadActions: document.getElementById("downloadActions"),
+    downloadOverlay: document.getElementById("downloadOverlay"),
+    downloadHeatmap: document.getElementById("downloadHeatmap"),
+    imgOriginal: document.getElementById("imgOriginal"),
+    imgOverlay: document.getElementById("imgOverlay"),
+    imgHeatmap: document.getElementById("imgHeatmap"),
+    phOriginal: document.getElementById("phOriginal"),
+    phOverlay: document.getElementById("phOverlay"),
+    phHeatmap: document.getElementById("phHeatmap"),
+    contourLegend: document.getElementById("contourLegend"),
+    metricAreaPx: document.getElementById("metricAreaPx"),
+    metricAreaPct: document.getElementById("metricAreaPct"),
+    metricConfidence: document.getElementById("metricConfidence"),
+    metricConfidenceSub: document.getElementById("metricConfidenceSub"),
+    metricUncertain: document.getElementById("metricUncertain"),
+    gtMetricsRow: document.getElementById("gtMetricsRow"),
+    metricDice: document.getElementById("metricDice"),
+    metricDiceSub: document.getElementById("metricDiceSub"),
+    metricIoU: document.getElementById("metricIoU"),
+    metricIoUSub: document.getElementById("metricIoUSub"),
+    benchMeanDice: document.getElementById("benchMeanDice"),
+    benchMedianDice: document.getElementById("benchMedianDice"),
+    benchFalseAlarm: document.getElementById("benchFalseAlarm"),
+    benchFalseAlarmSub: document.getElementById("benchFalseAlarmSub"),
+    togglePatientsBtn: document.getElementById("togglePatientsBtn"),
+    patientDrawer: document.getElementById("patientDrawer"),
+    patientTable: document.getElementById("patientTable"),
+  };
+
+  function setModelBadge(status, text) {
+    els.modelReadyBadge.className = `badge ${status === "ready" ? "badge-live" : "badge-disclaimer"}`;
+    els.modelReadyBadge.innerHTML =
+      status === "ready"
+        ? `<span class="dot"></span>${text}`
+        : text;
+  }
+
+  async function ensureSession() {
+    if (state.session) return state.session;
+    if (!state.sessionPromise) {
+      state.sessionPromise = (async () => {
+        if (typeof ort === "undefined") {
+          throw new Error("ONNX Runtime Web failed to load.");
+        }
+        ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
+        ort.env.wasm.numThreads = 1;
+        setModelBadge("loading", "Loading AI model (23 MB)...");
+        const sess = await ort.InferenceSession.create(MODEL_URL, {
+          executionProviders: ["wasm"],
+        });
+        state.session = sess;
+        setModelBadge("ready", "Live Model Ready");
+        return sess;
+      })().catch((err) => {
+        state.sessionPromise = null;
+        setModelBadge("error", "Model load failed");
+        throw err;
+      });
+    }
+    return state.sessionPromise;
+  }
+
+  function hasScanSelected() {
+    return Boolean(state.sliceFile || state.sampleUrl);
+  }
+
+  function syncControls() {
+    const ready = hasScanSelected();
+    els.analyzeBtn.disabled = !ready || state.isRunning;
+    els.analyzeBtn.textContent = state.isRunning ? "Analyzing slice..." : "Run segmentation";
+    els.clearAllBtn.hidden = !ready && !state.maskFile;
+    els.clearMaskBtn.hidden = !state.maskFile;
+  }
+
+  function setError(message) {
+    if (!message) {
+      els.errorBanner.hidden = true;
+      els.errorBanner.textContent = "";
+      return;
+    }
+    els.errorBanner.textContent = message;
+    els.errorBanner.hidden = false;
+  }
+
+  function setViewportImage(imgEl, phEl, dataUrl) {
+    if (dataUrl) {
+      imgEl.src = dataUrl;
+      imgEl.hidden = false;
+      phEl.hidden = true;
+    } else {
+      imgEl.removeAttribute("src");
+      imgEl.hidden = true;
+      phEl.hidden = false;
+    }
+  }
+
+  function loadSourceToRgb(source) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      let objectUrl = null;
+      img.onload = () => {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = SIZE;
+          canvas.height = SIZE;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, SIZE, SIZE);
+          const rgba = ctx.getImageData(0, 0, SIZE, SIZE).data;
+          const rgb = new Uint8ClampedArray(TOTAL_PX * 3);
+          for (let i = 0, j = 0; i < TOTAL_PX; i++, j += 4) {
+            rgb[i * 3] = rgba[j];
+            rgb[i * 3 + 1] = rgba[j + 1];
+            rgb[i * 3 + 2] = rgba[j + 2];
+          }
+          resolve(rgb);
+        } catch (err) {
+          reject(err);
+        } finally {
+          if (objectUrl) URL.revokeObjectURL(objectUrl);
+        }
+      };
+      img.onerror = () => {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        reject(new Error("Could not decode image file."));
+      };
+      if (source instanceof File) {
+        objectUrl = URL.createObjectURL(source);
+        img.src = objectUrl;
+      } else {
+        img.src = source;
+      }
+    });
+  }
+
+  async function decodeTrueMask(file) {
+    const rgb = await loadSourceToRgb(file);
+    let maxVal = 0;
+    const gray = new Uint8Array(TOTAL_PX);
+    for (let i = 0; i < TOTAL_PX; i++) {
+      const g = Math.round(0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2]);
+      gray[i] = g;
+      if (g > maxVal) maxVal = g;
+    }
+    const cutoff = maxVal > 1 ? 127 : 0;
+    const mask = new Uint8Array(TOTAL_PX);
+    for (let i = 0; i < TOTAL_PX; i++) {
+      mask[i] = gray[i] > cutoff ? 1 : 0;
+    }
+    return mask;
+  }
+
+  async function predictProbabilities(rgb) {
+    // Per-slice brain-pixel normalization matching training & PyTorch inference
+    const sum = [0, 0, 0];
+    let count = 0;
+    for (let i = 0; i < TOTAL_PX; i++) {
+      const r = rgb[i * 3];
+      const g = rgb[i * 3 + 1];
+      const b = rgb[i * 3 + 2];
+      if (r + g + b > 0) {
+        sum[0] += r;
+        sum[1] += g;
+        sum[2] += b;
+        count++;
+      }
+    }
+
+    const mu = count > 0 ? [sum[0] / count, sum[1] / count, sum[2] / count] : [0, 0, 0];
+    const sq = [0, 0, 0];
+    if (count > 0) {
+      for (let i = 0; i < TOTAL_PX; i++) {
+        const r = rgb[i * 3];
+        const g = rgb[i * 3 + 1];
+        const b = rgb[i * 3 + 2];
+        if (r + g + b > 0) {
+          sq[0] += (r - mu[0]) ** 2;
+          sq[1] += (g - mu[1]) ** 2;
+          sq[2] += (b - mu[2]) ** 2;
+        }
+      }
+    }
+    const sd =
+      count > 0
+        ? [Math.sqrt(sq[0] / count) + 1e-6, Math.sqrt(sq[1] / count) + 1e-6, Math.sqrt(sq[2] / count) + 1e-6]
+        : [1, 1, 1];
+
+    const inputData = new Float32Array(3 * TOTAL_PX);
+    for (let i = 0; i < TOTAL_PX; i++) {
+      inputData[i] = (rgb[i * 3] - mu[0]) / sd[0];
+      inputData[TOTAL_PX + i] = (rgb[i * 3 + 1] - mu[1]) / sd[1];
+      inputData[2 * TOTAL_PX + i] = (rgb[i * 3 + 2] - mu[2]) / sd[2];
+    }
+
+    const session = await ensureSession();
+    const tensor = new ort.Tensor("float32", inputData, [1, 3, SIZE, SIZE]);
+    const outputs = await session.run({ input: tensor });
+    const logits = outputs.logits.data;
+    const probs = new Float32Array(TOTAL_PX);
+    for (let i = 0; i < TOTAL_PX; i++) {
+      probs[i] = 1 / (1 + Math.exp(-logits[i]));
+    }
+    return probs;
+  }
+
+  function rgbToDataUrl(rgbBytes) {
+    const canvas = document.createElement("canvas");
+    canvas.width = SIZE;
+    canvas.height = SIZE;
+    const ctx = canvas.getContext("2d");
+    const imgData = ctx.createImageData(SIZE, SIZE);
+    const dst = imgData.data;
+    for (let i = 0; i < TOTAL_PX; i++) {
+      dst[i * 4] = rgbBytes[i * 3];
+      dst[i * 4 + 1] = rgbBytes[i * 3 + 1];
+      dst[i * 4 + 2] = rgbBytes[i * 3 + 2];
+      dst[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return canvas.toDataURL("image/png");
+  }
+
+  function isContourPixel(mask, idx) {
+    if (!mask[idx]) return false;
+    const x = idx % SIZE;
+    const y = (idx / SIZE) | 0;
+    if (x === 0 || x === SIZE - 1 || y === 0 || y === SIZE - 1) return true;
+    return !mask[idx - 1] || !mask[idx + 1] || !mask[idx - SIZE] || !mask[idx + SIZE];
+  }
+
+  function renderFromCached() {
+    if (!state.cached) return;
+    const { rgb, probs, trueMask } = state.cached;
+    const threshold = Number(els.thresholdSlider.value);
+    const opacity = Number(els.opacitySlider.value);
+
+    const predMask = new Uint8Array(TOTAL_PX);
+    let areaPx = 0;
+    let probSum = 0;
+    let maxProb = 0;
+    let uncertainPx = 0;
+
+    for (let i = 0; i < TOTAL_PX; i++) {
+      const p = probs[i];
+      if (p > maxProb) maxProb = p;
+      if (p >= 0.25 && p <= 0.75) uncertainPx++;
+      if (p > threshold) {
+        predMask[i] = 1;
+        areaPx++;
+        probSum += p;
+      }
+    }
+
+    // Build overlay image
+    const overlayRgb = new Uint8ClampedArray(rgb);
+    for (let i = 0; i < TOTAL_PX; i++) {
+      if (predMask[i]) {
+        overlayRgb[i * 3] = Math.round((1 - opacity) * rgb[i * 3] + opacity * 220);
+        overlayRgb[i * 3 + 1] = Math.round((1 - opacity) * rgb[i * 3 + 1] + opacity * 38);
+        overlayRgb[i * 3 + 2] = Math.round((1 - opacity) * rgb[i * 3 + 2] + opacity * 38);
+      }
+    }
+    for (let i = 0; i < TOTAL_PX; i++) {
+      if (isContourPixel(predMask, i)) {
+        overlayRgb[i * 3] = 239;
+        overlayRgb[i * 3 + 1] = 68;
+        overlayRgb[i * 3 + 2] = 68;
+      }
+      if (trueMask && isContourPixel(trueMask, i)) {
+        overlayRgb[i * 3] = 16;
+        overlayRgb[i * 3 + 1] = 185;
+        overlayRgb[i * 3 + 2] = 129;
+      }
+    }
+
+    // Build probability heatmap blended over grayscale MRI anatomy
+    const heatmapRgb = new Uint8ClampedArray(TOTAL_PX * 3);
+    for (let i = 0; i < TOTAL_PX; i++) {
+      const gray = 0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2];
+      const p = probs[i];
+      const lutIdx = Math.min(255, Math.max(0, Math.round(p * 255))) * 3;
+      const alpha = Math.min(0.82, Math.max(0, (p - 0.03) / 0.30));
+      heatmapRgb[i * 3] = Math.round((1 - alpha) * gray + alpha * HEATMAP_LUT[lutIdx]);
+      heatmapRgb[i * 3 + 1] = Math.round((1 - alpha) * gray + alpha * HEATMAP_LUT[lutIdx + 1]);
+      heatmapRgb[i * 3 + 2] = Math.round((1 - alpha) * gray + alpha * HEATMAP_LUT[lutIdx + 2]);
+    }
+
+    const originalUrl = rgbToDataUrl(rgb);
+    const overlayUrl = rgbToDataUrl(overlayRgb);
+    const heatmapUrl = rgbToDataUrl(heatmapRgb);
+
+    setError("");
+    if (areaPx > 0) {
+      els.statusChip.className = "status-chip status-detected";
+      els.statusChip.textContent = "Tumor detected";
+    } else {
+      els.statusChip.className = "status-chip status-clear";
+      els.statusChip.textContent = "No tumor detected";
+    }
+
+    setViewportImage(els.imgOriginal, els.phOriginal, originalUrl);
+    setViewportImage(els.imgOverlay, els.phOverlay, overlayUrl);
+    setViewportImage(els.imgHeatmap, els.phHeatmap, heatmapUrl);
+
+    els.downloadOverlay.href = overlayUrl;
+    els.downloadHeatmap.href = heatmapUrl;
+    els.downloadActions.hidden = false;
+    els.contourLegend.hidden = !trueMask;
+
+    const areaPct = (areaPx / TOTAL_PX) * 100;
+    els.metricAreaPx.classList.remove("muted");
+    els.metricAreaPx.textContent = `${areaPx.toLocaleString()} px`;
+    els.metricAreaPct.textContent = `${areaPct.toFixed(2)}% of ${TOTAL_PX.toLocaleString()} px slice`;
+
+    if (areaPx > 0) {
+      const meanConf = probSum / areaPx;
+      els.metricConfidence.classList.remove("muted");
+      els.metricConfidence.textContent = `${(meanConf * 100).toFixed(1)}%`;
+      els.metricConfidenceSub.textContent = `Mean prob. inside tumor (max ${(maxProb * 100).toFixed(1)}%)`;
+    } else {
+      els.metricConfidence.textContent = "N/A";
+      els.metricConfidence.classList.add("muted");
+      els.metricConfidenceSub.textContent = `No predicted tumor (max prob. ${(maxProb * 100).toFixed(1)}%)`;
+    }
+
+    els.metricUncertain.classList.remove("muted");
+    els.metricUncertain.textContent = `${uncertainPx.toLocaleString()} px`;
+
+    if (trueMask) {
+      let trueSum = 0;
+      let intersection = 0;
+      let union = 0;
+      for (let i = 0; i < TOTAL_PX; i++) {
+        const p = predMask[i];
+        const t = trueMask[i];
+        if (t) trueSum++;
+        if (p && t) intersection++;
+        if (p || t) union++;
+      }
+      const dice = areaPx + trueSum === 0 ? 1 : (2 * intersection) / (areaPx + trueSum);
+      const iou = areaPx + trueSum === 0 ? 1 : union > 0 ? intersection / union : 0;
+
+      els.gtMetricsRow.hidden = false;
+      els.metricDice.textContent = dice.toFixed(3);
+      els.metricDiceSub.textContent = `True mask: ${trueSum.toLocaleString()} px`;
+      els.metricIoU.textContent = iou.toFixed(3);
+      els.metricIoUSub.textContent = `Overlap: ${intersection.toLocaleString()} px`;
+    } else {
+      els.gtMetricsRow.hidden = true;
+    }
+  }
+
+  function resetResults() {
+    state.cached = null;
+    setError("");
+    els.statusChip.className = "status-chip status-idle";
+    els.statusChip.textContent = "Awaiting scan";
+    els.downloadActions.hidden = true;
+    els.contourLegend.hidden = true;
+    els.gtMetricsRow.hidden = true;
+
+    setViewportImage(els.imgOriginal, els.phOriginal, null);
+    setViewportImage(els.imgOverlay, els.phOverlay, null);
+    setViewportImage(els.imgHeatmap, els.phHeatmap, null);
+
+    els.metricAreaPx.textContent = "—";
+    els.metricAreaPx.classList.add("muted");
+    els.metricAreaPct.textContent = "Upload a slice to measure";
+
+    els.metricConfidence.textContent = "—";
+    els.metricConfidence.classList.add("muted");
+    els.metricConfidenceSub.textContent = "Avg. probability inside tumor";
+
+    els.metricUncertain.textContent = "—";
+    els.metricUncertain.classList.add("muted");
+  }
+
+  async function runAnalysis() {
+    if (!hasScanSelected() || state.isRunning) return;
+    state.isRunning = true;
+    syncControls();
+    setError("");
+
+    try {
+      const source = state.sliceFile || state.sampleUrl;
+      const [rgb, trueMask] = await Promise.all([
+        loadSourceToRgb(source),
+        state.maskFile ? decodeTrueMask(state.maskFile) : Promise.resolve(null),
+      ]);
+      const probs = await predictProbabilities(rgb);
+      state.cached = { rgb, probs, trueMask };
+      renderFromCached();
+    } catch (err) {
+      setError(err.message || "Unable to analyze MRI slice.");
+    } finally {
+      state.isRunning = false;
+      syncControls();
+    }
+  }
+
+  function highlightActiveSample(filename) {
+    for (const btn of els.sampleList.querySelectorAll(".sample-pill")) {
+      btn.classList.toggle("active", btn.dataset.filename === filename);
+    }
+  }
+
+  function selectSliceFile(file) {
+    if (!file) return;
+    state.sliceFile = file;
+    state.sampleUrl = null;
+    state.sampleName = null;
+    els.sliceDropLabel.textContent = file.name;
+    highlightActiveSample(null);
+    syncControls();
+    runAnalysis();
+  }
+
+  function selectSample(sample) {
+    state.sampleUrl = sample.url;
+    state.sampleName = sample.filename;
+    state.sliceFile = null;
+    els.sliceInput.value = "";
+    els.sliceDropLabel.textContent = `Sample: ${sample.label}`;
+    highlightActiveSample(sample.filename);
+    syncControls();
+    runAnalysis();
+  }
+
+  function renderBenchmark(benchmark) {
+    const s = benchmark.summary;
+    els.benchMeanDice.textContent = Number(s.unet_mean_dice).toFixed(3);
+    els.benchMedianDice.textContent = Number(s.unet_median_dice).toFixed(3);
+    els.benchFalseAlarm.textContent = `${Number(s.unet_false_alarm_rate_pct).toFixed(1)}%`;
+    els.benchFalseAlarmSub.textContent =
+      `${s.unet_false_alarm_slices} / ${s.tumor_free_slices} tumor-free slices (baseline: ${s.baseline_false_alarm_rate_pct}%)`;
+
+    els.patientTable.innerHTML = "";
+    for (const row of benchmark.per_patient) {
+      const item = document.createElement("div");
+      item.className = "patient-row";
+
+      const idEl = document.createElement("span");
+      idEl.className = "patient-id";
+      idEl.title = row.patient_id;
+      idEl.textContent = row.patient_id;
+
+      const track = document.createElement("div");
+      track.className = "bar-track";
+      const fill = document.createElement("div");
+      fill.className = "bar-unet";
+      fill.style.width = `${Math.max(0, Math.min(100, row.unet_dice * 100))}%`;
+      track.appendChild(fill);
+
+      const score = document.createElement("span");
+      score.className = "patient-score";
+      score.textContent = row.unet_dice.toFixed(3);
+
+      item.append(idEl, track, score);
+      els.patientTable.appendChild(item);
+    }
+  }
+
+  async function init() {
+    syncControls();
+    // Preload ONNX model in the background immediately
+    ensureSession().catch(() => {});
+
+    try {
+      const resp = await fetch("/data/benchmark.json");
+      if (!resp.ok) return;
+      const info = await resp.json();
+
+      if (info.samples && info.samples.length > 0) {
+        els.samplesBlock.hidden = false;
+        els.sampleList.innerHTML = "";
+        for (const sample of info.samples) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "sample-pill";
+          btn.dataset.filename = sample.filename;
+
+          const thumb = document.createElement("img");
+          thumb.className = "sample-thumb";
+          thumb.src = sample.url;
+          thumb.alt = sample.label;
+
+          const label = document.createElement("span");
+          label.textContent = sample.label;
+
+          btn.append(thumb, label);
+          btn.addEventListener("click", () => selectSample(sample));
+          els.sampleList.appendChild(btn);
+        }
+      }
+
+      if (info.benchmark) {
+        renderBenchmark(info.benchmark);
+      }
+    } catch {
+      // Defaults remain visible
+    }
+  }
+
+  els.sliceInput.addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) selectSliceFile(file);
+  });
+
+  els.sliceDropzone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    els.sliceDropzone.classList.add("drag-over");
+  });
+
+  els.sliceDropzone.addEventListener("dragleave", () => {
+    els.sliceDropzone.classList.remove("drag-over");
+  });
+
+  els.sliceDropzone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    els.sliceDropzone.classList.remove("drag-over");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) selectSliceFile(file);
+  });
+
+  els.maskInput.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    state.maskFile = file;
+    els.maskLabel.textContent = file.name;
+    syncControls();
+    if (state.cached) {
+      state.cached.trueMask = await decodeTrueMask(file);
+      renderFromCached();
+    } else if (hasScanSelected()) {
+      runAnalysis();
+    }
+  });
+
+  els.clearMaskBtn.addEventListener("click", () => {
+    state.maskFile = null;
+    els.maskInput.value = "";
+    els.maskLabel.textContent = "Upload ground-truth mask to compute Dice & IoU";
+    syncControls();
+    if (state.cached) {
+      state.cached.trueMask = null;
+      renderFromCached();
+    }
+  });
+
+  els.clearAllBtn.addEventListener("click", () => {
+    state.sliceFile = null;
+    state.sampleUrl = null;
+    state.sampleName = null;
+    state.maskFile = null;
+    els.sliceInput.value = "";
+    els.maskInput.value = "";
+    els.sliceDropLabel.textContent = "Upload MRI slice";
+    els.maskLabel.textContent = "Upload ground-truth mask to compute Dice & IoU";
+    highlightActiveSample(null);
+    resetResults();
+    syncControls();
+  });
+
+  // Live instant re-rendering when adjusting threshold or opacity
+  els.thresholdSlider.addEventListener("input", () => {
+    els.thresholdValue.textContent = Number(els.thresholdSlider.value).toFixed(2);
+    if (state.cached) renderFromCached();
+  });
+
+  els.opacitySlider.addEventListener("input", () => {
+    els.opacityValue.textContent = Number(els.opacitySlider.value).toFixed(2);
+    if (state.cached) renderFromCached();
+  });
+
+  els.analyzeBtn.addEventListener("click", runAnalysis);
+
+  els.togglePatientsBtn.addEventListener("click", () => {
+    const nextHidden = !els.patientDrawer.hidden;
+    els.patientDrawer.hidden = nextHidden;
+    els.togglePatientsBtn.textContent = nextHidden
+      ? "Show per-patient breakdown"
+      : "Hide per-patient breakdown";
+  });
+
+  init();
+})();

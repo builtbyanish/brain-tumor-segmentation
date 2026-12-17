@@ -1,11 +1,11 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
 torch
 torchvision
 segmentation-models-pytorch
-albumentations
-scikit-image
-scikit-learn
+opencv-python-headless
 numpy
-pandas
-matplotlib
-gradio
-tqdm
+Pillow
+fastapi
+uvicorn[standard]
+python-multipart
+streamlit

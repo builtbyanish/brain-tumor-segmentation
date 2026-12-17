@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroSeg — Brain Tumor MRI Segmentation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v18M3 12h18" />
+          </svg>
+        </div>
+        <div>
+          <h1>Brain Tumor Segmentation</h1>
+          <p class="subtitle">ResNet-34 U-Net &middot; Axial MRI Slice Analysis</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span id="modelReadyBadge" class="badge badge-loading"><span class="dot"></span>Loading AI model...</span>
+        <span class="badge badge-disclaimer">Research demo, not for medical use.</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Column: Input & Controls -->
+      <section class="card panel-input" aria-label="Scan Input">
+        <div class="card-head">
+          <span class="eyebrow">Input Scan</span>
+          <button id="clearAllBtn" type="button" class="btn-ghost" hidden>Reset</button>
+        </div>
+
+        <label id="sliceDropzone" class="dropzone" for="sliceInput">
+          <input id="sliceInput" type="file" accept=".png,.jpg,.jpeg,.bmp,.webp,image/*" hidden />
+          <div class="dropzone-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="17 8 12 3 7 8" />
+              <line x1="12" y1="3" x2="12" y2="15" />
+            </svg>
+          </div>
+          <div id="sliceDropLabel" class="dropzone-title">Upload MRI slice</div>
+          <div class="dropzone-hint">PNG, JPG, or WEBP &middot; Resized to 256&times;256</div>
+        </label>
+
+        <div id="samplesBlock" class="field-group" hidden>
+          <div class="field-label">Or select an unseen test slice</div>
+          <div id="sampleList" class="sample-pills"></div>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <span class="field-label">True mask <span class="muted">(optional)</span></span>
+            <button id="clearMaskBtn" type="button" class="btn-link" hidden>Remove</button>
+          </div>
+          <label id="maskDropzone" class="mask-upload" for="maskInput">
+            <input id="maskInput" type="file" accept=".png,.jpg,.jpeg,.bmp,.webp,image/*" hidden />
+            <span id="maskLabel" class="mask-upload-text">Upload ground-truth mask to compute Dice &amp; IoU</span>
+          </label>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="sliders">
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="thresholdSlider">Decision threshold</label>
+              <span id="thresholdValue" class="tabular">0.50</span>
+            </div>
+            <input id="thresholdSlider" type="range" min="0.10" max="0.90" step="0.05" value="0.50" />
+          </div>
+
+          <div class="slider-row">
+            <div class="slider-head">
+              <label for="opacitySlider">Overlay opacity</label>
+              <span id="opacityValue" class="tabular">0.55</span>
+            </div>
+            <input id="opacitySlider" type="range" min="0.10" max="1.00" step="0.05" value="0.55" />
+          </div>
+        </div>
+
+        <button id="analyzeBtn" type="button" class="btn-primary" disabled>
+          Run segmentation
+        </button>
+      </section>
+
+      <!-- Right Column: Clinical Visuals & Metrics -->
+      <section class="card panel-results" aria-label="Segmentation Results">
+        <div class="card-head">
+          <div class="result-status-group">
+            <span class="eyebrow">Analysis</span>
+            <span id="statusChip" class="status-chip status-idle">Awaiting scan</span>
+          </div>
+          <div id="downloadActions" class="download-actions" hidden>
+            <a id="downloadOverlay" class="btn-ghost" download="tumor_overlay.png">Download overlay</a>
+            <a id="downloadHeatmap" class="btn-ghost" download="probability_heatmap.png">Download heatmap</a>
+          </div>
+        </div>
+
+        <div id="errorBanner" class="error-banner" hidden></div>
+
+        <!-- 3-Panel Visual Inspection -->
+        <div class="viewer-grid">
+          <figure class="viewer-card">
+            <div class="viewer-frame">
+              <img id="imgOriginal" alt="Original MRI slice" hidden />
+              <div id="phOriginal" class="viewer-placeholder">Original slice</div>
+            </div>
+            <figcaption>Original Slice</figcaption>
+          </figure>
+
+          <figure class="viewer-card">
+            <div class="viewer-frame">
+              <img id="imgOverlay" alt="Predicted tumor overlay on MRI slice" hidden />
+              <div id="phOverlay" class="viewer-placeholder">Tumor overlay</div>
+            </div>
+            <figcaption class="caption-row">
+              <span>Tumor Overlay</span>
+              <span id="contourLegend" class="mini-legend" hidden>
+                <span class="swatch swatch-pred"></span>Pred
+                <span class="swatch swatch-gt"></span>True
+              </span>
+            </figcaption>
+          </figure>
+
+          <figure class="viewer-card">
+            <div class="viewer-frame">
+              <img id="imgHeatmap" alt="Model probability uncertainty heatmap" hidden />
+              <div id="phHeatmap" class="viewer-placeholder">Probability heatmap</div>
+            </div>
+            <figcaption>Probability Heat Map</figcaption>
+            <div class="heatmap-scale" aria-label="Probability scale from 0 to 1">
+              <div class="scale-bar"></div>
+              <div class="scale-labels">
+                <span>0.00</span>
+                <span>0.50 unsure</span>
+                <span>1.00</span>
+              </div>
+            </div>
+          </figure>
+        </div>
+
+        <!-- Core Metrics Grid -->
+        <div class="metrics-grid">
+          <div class="metric-tile">
+            <div class="metric-label">Tumor area</div>
+            <div id="metricAreaPx" class="metric-value muted">&mdash;</div>
+            <div id="metricAreaPct" class="metric-sub">Upload a slice to measure</div>
+          </div>
+
+          <div class="metric-tile">
+            <div class="metric-label">Model confidence</div>
+            <div id="metricConfidence" class="metric-value muted">&mdash;</div>
+            <div id="metricConfidenceSub" class="metric-sub">Avg. probability inside tumor</div>
+          </div>
+
+          <div class="metric-tile">
+            <div class="metric-label">Uncertain boundary</div>
+            <div id="metricUncertain" class="metric-value muted">&mdash;</div>
+            <div id="metricUncertainSub" class="metric-sub">Pixels with prob. 0.25&ndash;0.75</div>
+          </div>
+        </div>
+
+        <!-- Conditional Dice & IoU Row (Only shown when true mask is uploaded) -->
+        <div id="gtMetricsRow" class="gt-metrics-grid" hidden>
+          <div class="metric-tile metric-tile-accent">
+            <div class="metric-label">Dice score</div>
+            <div id="metricDice" class="metric-value">&mdash;</div>
+            <div id="metricDiceSub" class="metric-sub">Overlap vs. uploaded true mask</div>
+          </div>
+
+          <div class="metric-tile metric-tile-accent">
+            <div class="metric-label">IoU (Jaccard)</div>
+            <div id="metricIoU" class="metric-value">&mdash;</div>
+            <div id="metricIoUSub" class="metric-sub">Intersection over union</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Held-out Validation Benchmark Section -->
+    <section class="card benchmark-card" aria-label="Model Test Results">
+      <div class="benchmark-head">
+        <div>
+          <span class="eyebrow">Model Test Results</span>
+          <h2>Held-out evaluation on 22 unseen patients</h2>
+        </div>
+        <button id="togglePatientsBtn" type="button" class="btn-ghost">Show per-patient breakdown</button>
+      </div>
+
+      <div class="benchmark-grid">
+        <div class="bench-tile">
+          <div class="metric-label">Mean Dice</div>
+          <div id="benchMeanDice" class="bench-value">0.858</div>
+          <div class="metric-sub">22 unseen TCGA-LGG patients (baseline: 0.147)</div>
+        </div>
+
+        <div class="bench-tile">
+          <div class="metric-label">Median Dice</div>
+          <div id="benchMedianDice" class="bench-value">0.889</div>
+          <div class="metric-sub">Across held-out test cohort</div>
+        </div>
+
+        <div class="bench-tile">
+          <div class="metric-label">False-alarm rate</div>
+          <div id="benchFalseAlarm" class="bench-value">2.3%</div>
+          <div class="metric-sub">11 / 483 tumor-free slices (baseline: 94.0%)</div>
+        </div>
+      </div>
+
+      <div id="patientDrawer" class="patient-drawer" hidden>
+        <div class="patient-drawer-note">
+          Per-patient Dice score comparison: ResNet-34 U-Net vs. FLAIR intensity threshold baseline.
+        </div>
+        <div id="patientTable" class="patient-list"></div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Research demo, not for medical use.</span>
+      <span class="footer-sep">&middot;</span>
+      <span>ResNet-34 U-Net &middot; 22-patient held-out evaluation</span>
+    </footer>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
