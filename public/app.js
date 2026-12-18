@@ -693,13 +693,60 @@
     runAnalysis();
   }
 
+  const FALLBACK_INFO = {
+    samples: [
+      { filename: "TCGA_CS_6665_20010817.png", label: "TCGA CS 6665 20010817", url: "/samples/TCGA_CS_6665_20010817.png" },
+      { filename: "TCGA_DU_5852_19950709.png", label: "TCGA DU 5852 19950709", url: "/samples/TCGA_DU_5852_19950709.png" },
+      { filename: "TCGA_HT_7616_19940813.png", label: "TCGA HT 7616 19940813", url: "/samples/TCGA_HT_7616_19940813.png" },
+    ],
+    benchmark: {
+      summary: {
+        baseline_mean_dice: 0.147,
+        baseline_false_alarm_slices: 454,
+        baseline_false_alarm_rate_pct: 94.0,
+        unet_mean_dice: 0.858,
+        unet_median_dice: 0.889,
+        unet_false_alarm_slices: 11,
+        tumor_free_slices: 483,
+        unet_false_alarm_rate_pct: 2.28,
+        cohort_patients: 22,
+      },
+      per_patient: [
+        { patient_id: "TCGA_DU_5852_19950709", baseline_dice: 0.001, unet_dice: 0.496 },
+        { patient_id: "TCGA_CS_6665_20010817", baseline_dice: 0.242, unet_dice: 0.634 },
+        { patient_id: "TCGA_HT_7616_19940813", baseline_dice: 0.241, unet_dice: 0.783 },
+        { patient_id: "TCGA_FG_6692_20020606", baseline_dice: 0.076, unet_dice: 0.794 },
+        { patient_id: "TCGA_HT_7602_19951103", baseline_dice: 0.272, unet_dice: 0.808 },
+        { patient_id: "TCGA_FG_8189_20030516", baseline_dice: 0.015, unet_dice: 0.82 },
+        { patient_id: "TCGA_HT_7608_19940304", baseline_dice: 0.023, unet_dice: 0.826 },
+        { patient_id: "TCGA_FG_6688_20020215", baseline_dice: 0.206, unet_dice: 0.866 },
+        { patient_id: "TCGA_CS_5393_19990606", baseline_dice: 0.417, unet_dice: 0.869 },
+        { patient_id: "TCGA_CS_4941_19960909", baseline_dice: 0.179, unet_dice: 0.872 },
+        { patient_id: "TCGA_DU_7018_19911220", baseline_dice: 0.023, unet_dice: 0.887 },
+        { patient_id: "TCGA_HT_7882_19970125", baseline_dice: 0.48, unet_dice: 0.891 },
+        { patient_id: "TCGA_HT_7605_19950916", baseline_dice: 0.08, unet_dice: 0.912 },
+        { patient_id: "TCGA_FG_7637_20000922", baseline_dice: 0.076, unet_dice: 0.913 },
+        { patient_id: "TCGA_DU_A5TS_19970726", baseline_dice: 0.034, unet_dice: 0.919 },
+        { patient_id: "TCGA_DU_7306_19930512", baseline_dice: 0.005, unet_dice: 0.923 },
+        { patient_id: "TCGA_HT_7686_19950629", baseline_dice: 0.344, unet_dice: 0.933 },
+        { patient_id: "TCGA_HT_A61A_20000127", baseline_dice: 0.002, unet_dice: 0.934 },
+        { patient_id: "TCGA_DU_6407_19860514", baseline_dice: 0.146, unet_dice: 0.937 },
+        { patient_id: "TCGA_DU_7301_19911112", baseline_dice: 0.019, unet_dice: 0.949 },
+        { patient_id: "TCGA_CS_6666_20011109", baseline_dice: 0.215, unet_dice: 0.95 },
+        { patient_id: "TCGA_CS_6290_20000917", baseline_dice: 0.133, unet_dice: 0.952 },
+      ],
+    },
+  };
+
   function renderBenchmark(benchmark) {
     const s = benchmark.summary;
-    els.benchMeanDice.textContent = Number(s.unet_mean_dice).toFixed(3);
-    els.benchMedianDice.textContent = Number(s.unet_median_dice).toFixed(3);
-    els.benchFalseAlarm.textContent = `${Number(s.unet_false_alarm_rate_pct).toFixed(1)}%`;
-    els.benchFalseAlarmSub.textContent =
-      `${s.unet_false_alarm_slices} / ${s.tumor_free_slices} tumor-free slices (baseline: ${s.baseline_false_alarm_rate_pct}%)`;
+    if (els.benchMeanDice) els.benchMeanDice.textContent = Number(s.unet_mean_dice).toFixed(3);
+    if (els.benchMedianDice) els.benchMedianDice.textContent = Number(s.unet_median_dice).toFixed(3);
+    if (els.benchFalseAlarm) els.benchFalseAlarm.textContent = `${Number(s.unet_false_alarm_rate_pct).toFixed(1)}%`;
+    if (els.benchFalseAlarmSub) {
+      els.benchFalseAlarmSub.textContent =
+        `${s.unet_false_alarm_slices} / ${s.tumor_free_slices} tumor-free slices (baseline: ${s.baseline_false_alarm_rate_pct}%)`;
+    }
 
     els.patientTable.innerHTML = "";
     for (const row of benchmark.per_patient) {
@@ -720,15 +767,45 @@
 
       const score = document.createElement("span");
       score.className = "patient-score";
-      score.textContent = row.unet_dice.toFixed(3);
+      score.innerHTML = `${row.unet_dice.toFixed(3)} <span class="patient-base">(${row.baseline_dice.toFixed(2)})</span>`;
 
       item.append(idEl, track, score);
       els.patientTable.appendChild(item);
     }
   }
 
+  function applyInfo(info) {
+    if (info.samples && info.samples.length > 0) {
+      els.samplesBlock.hidden = false;
+      els.sampleList.innerHTML = "";
+      for (const sample of info.samples) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sample-pill";
+        btn.dataset.filename = sample.filename;
+
+        const thumb = document.createElement("img");
+        thumb.className = "sample-thumb";
+        thumb.src = sample.url;
+        thumb.alt = sample.label;
+
+        const label = document.createElement("span");
+        label.textContent = sample.label;
+
+        btn.append(thumb, label);
+        btn.addEventListener("click", () => selectSample(sample));
+        els.sampleList.appendChild(btn);
+      }
+    }
+
+    if (info.benchmark) {
+      renderBenchmark(info.benchmark);
+    }
+  }
+
   async function init() {
     syncControls();
+    applyInfo(FALLBACK_INFO);
     // Preload ONNX model in the background immediately
     ensureSession().catch(() => {});
 
@@ -736,35 +813,9 @@
       const resp = await fetch("/data/benchmark.json");
       if (!resp.ok) return;
       const info = await resp.json();
-
-      if (info.samples && info.samples.length > 0) {
-        els.samplesBlock.hidden = false;
-        els.sampleList.innerHTML = "";
-        for (const sample of info.samples) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "sample-pill";
-          btn.dataset.filename = sample.filename;
-
-          const thumb = document.createElement("img");
-          thumb.className = "sample-thumb";
-          thumb.src = sample.url;
-          thumb.alt = sample.label;
-
-          const label = document.createElement("span");
-          label.textContent = sample.label;
-
-          btn.append(thumb, label);
-          btn.addEventListener("click", () => selectSample(sample));
-          els.sampleList.appendChild(btn);
-        }
-      }
-
-      if (info.benchmark) {
-        renderBenchmark(info.benchmark);
-      }
+      applyInfo(info);
     } catch {
-      // Defaults remain visible
+      // Built-in fallback already rendered
     }
   }
 

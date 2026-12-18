@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/styles.css?v=2" />
   <script src="/vendor/utif.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.js"></script>
 </head>
@@ -275,13 +275,13 @@
         <div class="bench-tile">
           <div class="metric-label">False-alarm rate</div>
           <div id="benchFalseAlarm" class="bench-value">2.3%</div>
-          <div class="metric-sub">11 / 483 tumor-free slices (baseline: 94.0%)</div>
+          <div id="benchFalseAlarmSub" class="metric-sub">11 / 483 tumor-free slices (baseline: 94.0%)</div>
         </div>
       </div>
 
       <div id="patientDrawer" class="patient-drawer" hidden>
         <div class="patient-drawer-note">
-          Per-patient Dice score comparison: ResNet-34 U-Net vs. FLAIR intensity threshold baseline.
+          Per-patient Dice score across 22 unseen TCGA-LGG patients: ResNet-34 U-Net (FLAIR threshold baseline in parentheses).
         </div>
         <div id="patientTable" class="patient-list"></div>
       </div>
@@ -294,6 +294,6 @@
     </footer>
   </div>
 
-  <script src="/app.js"></script>
+  <script src="/app.js?v=2"></script>
 </body>
 </html>
