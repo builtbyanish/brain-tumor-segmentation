@@ -45,65 +45,33 @@ body {
   padding: 20px 20px 40px;
 }
 
-/* Header */
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 12px 18px;
-  margin-bottom: 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  box-shadow: var(--shadow);
-  flex-wrap: wrap;
+/* Minimal Unboxed Header */
+.topbar-minimal {
+  padding: 4px 2px 16px;
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.brand-mark {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #FFFFFF;
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-
-.brand-name {
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
+.site-title {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
   color: var(--text);
 }
 
-.brand-sub {
-  margin-left: 8px;
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-
-.header-badges {
+.input-head-actions {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
 .badge {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 12px;
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
 }
 
@@ -973,8 +941,8 @@ input[type="range"] {
 }
 
 @media (max-width: 640px) {
-  .topbar {
-    border-radius: var(--radius);
+  .site-title {
+    font-size: 28px;
   }
   .viewer-grid,
   .metrics-grid,

@@ -14,23 +14,8 @@
 </head>
 <body>
   <div class="page-shell">
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3v18M3 12h18" />
-          </svg>
-        </div>
-        <div>
-          <span class="brand-name">NeuroSeg</span>
-          <span class="brand-sub">ResNet-34 U-Net &middot; Axial MRI</span>
-        </div>
-      </div>
-
-      <div class="header-badges">
-        <span id="modelReadyBadge" class="badge badge-disclaimer"><span class="dot"></span>Loading AI model...</span>
-        <span class="badge badge-disclaimer">Research demo, not for medical use.</span>
-      </div>
+    <header class="topbar-minimal">
+      <h1 class="site-title">NeuroSeg</h1>
     </header>
 
     <!-- Top Bento Row: Vitalis-inspired 3D Brain Showcase + Input Scan -->
@@ -39,7 +24,7 @@
       <div class="card hero-brain-card">
         <div class="hero-top">
           <div class="hero-title-group">
-            <h1 class="hero-title">Overview</h1>
+            <h2 class="hero-title">Overview</h2>
             <p class="hero-subtitle">Brain Tumor MRI</p>
           </div>
 
@@ -106,7 +91,10 @@
       <section class="card panel-input" aria-label="Scan Input">
         <div class="card-head">
           <span class="eyebrow">Input Scan</span>
-          <button id="clearAllBtn" type="button" class="btn-ghost" hidden>Reset</button>
+          <div class="input-head-actions">
+            <span id="modelReadyBadge" class="badge badge-disclaimer"><span class="dot"></span>Loading AI model...</span>
+            <button id="clearAllBtn" type="button" class="btn-ghost" hidden>Reset</button>
+          </div>
         </div>
 
         <label id="sliceDropzone" class="dropzone" for="sliceInput">
